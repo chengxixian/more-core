@@ -92,20 +92,16 @@ function Format-CoreList([int[]]$cores) {
 }
 
 function Build-AutoCoreAssignments([int]$nodeCount, [int]$totalCores) {
-    # node index 0 = Proxy, 1..N = Workers
     $result = @{}
     $usableCores = [Math]::Min($totalCores, 64)
     if ($usableCores -le $nodeCount) {
-        # 核心数 <= 节点数时，轮流分配至少 1 个核心
         for ($i = 0; $i -lt $nodeCount; $i++) {
             $result[$i] = @($i % $usableCores)
         }
         return $result
     }
-    # 给 Proxy 分配 1~2 个核心，其余核心尽量均分给各个 Worker
     $proxyCount = if ($usableCores -ge ($nodeCount + 2)) { 2 } else { 1 }
-    $proxyCores = @(0..($proxyCount - 1))
-    $result[0] = $proxyCores
+    $result[0] = @(0..($proxyCount - 1))
 
     $remStart = $proxyCount
     $remCores = $usableCores - $proxyCount
@@ -115,11 +111,34 @@ function Build-AutoCoreAssignments([int]$nodeCount, [int]$totalCores) {
     $cursor = $remStart
     for ($w = 1; $w -le $workers; $w++) {
         $take = $basePerWorker + $(if ($w -le $extra) { 1 } else { 0 })
-        $slice = @($cursor..($cursor + $take - 1))
-        $result[$w] = $slice
+        $result[$w] = @($cursor..($cursor + $take - 1))
         $cursor += $take
     }
     return $result
+}
+
+function Show-ChunkDomainPreview([int]$workerSize, [int]$regionSize) {
+    $stepChunks = [int][Math]::Pow(2, $regionSize)
+    $stepBlocks = $stepChunks * 16
+    Write-Host ""
+    Write-Info "当前分片预览 (worker_size=$workerSize, region_size=$regionSize, 每环步长=$stepChunks 区块 / $stepBlocks 方块)："
+    for ($w = 1; $w -le $workerSize; $w++) {
+        $outerC = $w * $stepChunks
+        $outerB = $w * $stepBlocks
+        if ($w -eq 1 -and $workerSize -eq 1) {
+            Write-Host "  - Worker 1 : 负责全图全部区块"
+        } elseif ($w -eq 1) {
+            Write-Host ("  - Worker 1 (中心区) : 区块 [{0}..{1}] x [{0}..{1}]  (约 {2}..{3} 方块)" -f (-$stepChunks), ($stepChunks - 1), (-$stepBlocks), ($stepBlocks - 1))
+        } elseif ($w -lt $workerSize) {
+            $innerC = ($w - 1) * $stepChunks
+            $innerB = ($w - 1) * $stepBlocks
+            Write-Host ("  - Worker {0} (第 {0} 环) : 外框区块 [{1}..{2}] 减去内框 [{3}..{4}]  (外框方块 {5}..{6})" -f $w, (-$outerC), ($outerC - 1), (-$innerC), ($innerC - 1), (-$outerB), ($outerB - 1))
+        } else {
+            $innerC = ($w - 1) * $stepChunks
+            $innerB = ($w - 1) * $stepBlocks
+            Write-Host ("  - Worker {0} (最外环) : 区块 [{1}..{2}] 之外的所有区域  (即 |X|或|Z| >= {3} 格外)" -f $w, (-$innerC), ($innerC - 1), $innerB)
+        }
+    }
 }
 
 function Set-PropertyValue([string]$filePath, [string]$key, [string]$value) {
@@ -236,7 +255,6 @@ function Copy-ServerFiles([string]$srcDir, [string]$dstDir, [bool]$copyWorld) {
 
     & robocopy @robocopyArgs | Out-Null
     $rc = $LASTEXITCODE
-    # Robocopy exit codes 0..7 indicate success
     if ($rc -ge 8) {
         throw "robocopy 复制目录失败 ($srcDir -> $dstDir)，退出码: $rc"
     }
@@ -249,18 +267,19 @@ Set-Location $baseDir
 Write-Host "============================================================" -ForegroundColor White
 Write-Host "   More Core (MC) — 分布式 NeoForge 集群一键配置工具" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor White
-Write-Info "当前服务端目录: $baseDir"
+Write-Info "当前基准服务端目录: $baseDir"
+Write-Host "  (提示: 本目录将作为 Master Proxy，其余 Worker 将生成在 workers\worker-1..N)"
 
 $modsDir = Join-Path $baseDir "mods"
 if (-not (Test-Path $modsDir)) {
-    Write-Warn "未检测到 mods 目录，请确认本脚本已放入已安装 NeoForge 服务端根目录！"
+    Write-Warn "未检测到 mods\ 目录，请确认已将本脚本放到 NeoForge 服务端文件夹内（与 run.bat、mods 同级）！"
     if (-not (Read-YesNoDefault "是否仍要继续配置？" $false)) { exit 0 }
 } else {
     $mcMod = Get-ChildItem -Path $modsDir -Filter "*.jar" -File | Where-Object { $_.Name -match 'dsl|more-core' } | Select-Object -First 1
     if ($mcMod) {
         Write-Ok "已检测到模组文件: $($mcMod.Name)"
     } else {
-        Write-Warn "mods/ 目录中未检测到 dsl-*.jar（More Core），请确认已放入对应版本模组。"
+        Write-Warn "mods\ 目录中未检测到 dsl-*.jar（More Core），请确认已放入对应版本模组。"
         if (-not (Read-YesNoDefault "是否仍要继续配置？" $true)) { exit 0 }
     }
 }
@@ -268,28 +287,57 @@ if (-not (Test-Path $modsDir)) {
 $cpuCount = [Environment]::ProcessorCount
 if ($cpuCount -lt 1) { $cpuCount = 1 }
 $maxCoreIdx = $cpuCount - 1
-Write-Info "检测到本机逻辑 CPU 核心数: $cpuCount（编号范围: 0..$maxCoreIdx）"
+Write-Info "检测到本机逻辑 CPU 核心数: $cpuCount（核心编号范围: 0..$maxCoreIdx）"
 
-$workerSize = Read-IntDefault "请输入需要创建的 Worker 数量" 2 1 64
-$regionSize = Read-IntDefault "请输入同心方环 region_size (2=4区块, 5=32区块)" 5 0 16
+Write-Host ""
+$workerSize = Read-IntDefault "1) 请输入需要创建的 Worker 数量 (建议: 2~4，不超过物理核心数)" 2 1 64
 
+Write-Host ""
+Write-Host "2) 调整每个 Worker（核心节点）负责的区块范围 (region_size，每环宽度 = 2^region_size 区块)：" -ForegroundColor Cyan
+Write-Host "   - region_size = 2 : 每环  4 区块 (约  64 格步长) -> 适合近距离测试跨界迁移"
+Write-Host "   - region_size = 3 : 每环  8 区块 (约 128 格步长) -> 适合小型本地测试服"
+Write-Host "   - region_size = 4 : 每环 16 区块 (约 256 格步长) -> 适合中小规模生存服"
+Write-Host "   - region_size = 5 : 每环 32 区块 (约 512 格步长) -> [推荐默认值] 平衡负载且减少频繁跨界"
+Write-Host "   - region_size = 6 : 每环 64 区块 (约1024 格步长) -> 适合大地图分散探索服"
+while ($true) {
+    $regionSize = Read-IntDefault "请输入 region_size (0..16)" 5 0 16
+    Show-ChunkDomainPreview $workerSize $regionSize
+    if (Read-YesNoDefault "是否使用以上区块分片范围？" $true) { break }
+}
+
+Write-Host ""
 $proxyPropsPath = Join-Path $baseDir "server.properties"
 $defaultProxyGamePort = [int](Get-PropertyValue $proxyPropsPath "server-port" "25565")
-$proxyGamePort = Read-IntDefault "请输入 Proxy 对外游戏端口 (玩家连接端口)" $defaultProxyGamePort 1 65535
-$baseTunnelPort = Read-IntDefault "请输入 Worker 1 内部隧道起始端口 (后续 Worker 依次 +1)" 25566 1024 (65535 - $workerSize)
-$baseWorkerGamePort = Read-IntDefault "请输入 Worker 1 内部 MC 端口 (仅本地占位，后续依次 +1)" 25571 1024 (65535 - $workerSize)
+$proxyGamePort = Read-IntDefault "3) 请输入 Proxy 对外游戏端口 (玩家连接端口)" $defaultProxyGamePort 1 65535
+$baseTunnelPort = Read-IntDefault "4) 请输入 Worker 1 内部隧道起始端口 (后续 Worker 依次 +1)" 25566 1024 (65535 - $workerSize)
+$baseWorkerGamePort = Read-IntDefault "5) 请输入 Worker 1 内部 MC 端口 (仅本地占位，后续依次 +1)" 25571 1024 (65535 - $workerSize)
+
+Write-Host ""
+Write-Host "6) 基础访问控制设置（统一在 Proxy 生效，所有 Worker 自动关闭直连鉴权）：" -ForegroundColor Cyan
+$curOnline = (Get-PropertyValue $proxyPropsPath "online-mode" "true").ToLowerInvariant() -eq "true"
+$proxyOnlineMode = Read-YesNoDefault "   - 是否开启正版验证 (online-mode)？(选 N 允许离线/内网测试账号)" $curOnline
+
+$curWhitelist = (Get-PropertyValue $proxyPropsPath "white-list" "false").ToLowerInvariant() -eq "true"
+Write-Host "     (提示: MC 26.3 默认开启白名单；公开或测试服未加白会提示 Not white-listed)" -ForegroundColor DarkGray
+$proxyWhitelist = Read-YesNoDefault "   - 是否开启白名单 (white-list)？(开启后需在 Proxy 控制台 /whitelist add <玩家>)" $curWhitelist
+$proxyEnforceWhitelist = $false
+if ($proxyWhitelist) {
+    $curEnforce = (Get-PropertyValue $proxyPropsPath "enforce-whitelist" "false").ToLowerInvariant() -eq "true"
+    $proxyEnforceWhitelist = Read-YesNoDefault "   - 是否开启 enforce-whitelist (重载白名单时立即踢出未加白在线玩家)？" $curEnforce
+}
 
 $hasWorld = Test-Path (Join-Path $baseDir "world")
 $copyWorld = $false
 if ($hasWorld) {
-    $copyWorld = Read-YesNoDefault "检测到现有 world/ 存档，是否复制到各 Worker？（选 N 则各 Worker 按同一种子独立生成）" $false
+    Write-Host ""
+    $copyWorld = Read-YesNoDefault "7) 检测到现有 world\ 存档，是否复制到各 Worker？(选 N 则各 Worker 按同一种子独立生成)" $false
 }
 
 Write-Host ""
-Write-Host "请选择进程绑定 CPU 核心 (CPU Affinity) 方式：" -ForegroundColor Cyan
-Write-Host "  [1] 自动平均分配核心给 Proxy 与各个 Worker（推荐）"
-Write-Host "  [2] 手动为 Proxy 与每个 Worker 分别指定核心（如 0,1 或 2-5）"
-Write-Host "  [3] 不绑定核心（由操作系统自由调度）"
+Write-Host "8) 请选择进程绑定 CPU 核心 (CPU Affinity) 方式：" -ForegroundColor Cyan
+Write-Host "   [1] 自动平均分配核心给 Proxy 与各个 Worker（推荐）"
+Write-Host "   [2] 手动为 Proxy 与每个 Worker 分别指定核心（如 0,1 或 2-5）"
+Write-Host "   [3] 不绑定核心（由操作系统自由调度）"
 $bindChoice = Read-IntDefault "请选择 (1/2/3)" 1 1 3
 
 $coreMap = @{}
@@ -317,7 +365,6 @@ if ($bindChoice -eq 1) {
 $launchCmd = Detect-LaunchCommand $baseDir
 Write-Info "检测到服务端启动命令: $launchCmd"
 
-# 生成 connections 列表
 $connections = @()
 for ($w = 1; $w -le $workerSize; $w++) {
     $tPort = $baseTunnelPort + $w - 1
@@ -330,9 +377,10 @@ $eulaPath = Join-Path $baseDir "eula.txt"
 if (-not (Test-Path $eulaPath)) {
     [System.IO.File]::WriteAllText($eulaPath, "eula=true`r`n", (New-Object System.Text.UTF8Encoding($false)))
 }
-if (Test-Path $proxyPropsPath) {
-    Set-PropertyValue $proxyPropsPath "server-port" "$proxyGamePort"
-}
+Set-PropertyValue $proxyPropsPath "server-port" "$proxyGamePort"
+Set-PropertyValue $proxyPropsPath "online-mode" ($proxyOnlineMode.ToString().ToLowerInvariant())
+Set-PropertyValue $proxyPropsPath "white-list" ($proxyWhitelist.ToString().ToLowerInvariant())
+Set-PropertyValue $proxyPropsPath "enforce-whitelist" ($proxyEnforceWhitelist.ToString().ToLowerInvariant())
 Write-DslToml (Join-Path $baseDir "config\dsl-server.toml") $true 0 $false $workerSize $regionSize $proxyGamePort $connections
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -373,6 +421,7 @@ for ($w = 1; $w -le $workerSize; $w++) {
     Set-PropertyValue $wProps "server-port" "$gPort"
     Set-PropertyValue $wProps "online-mode" "false"
     Set-PropertyValue $wProps "white-list" "false"
+    Set-PropertyValue $wProps "enforce-whitelist" "false"
 
     Write-DslToml (Join-Path $wDir "config\dsl-server.toml") $false $w $true $workerSize $regionSize $tPort $connections
 
@@ -420,7 +469,10 @@ pause
 
 Write-Host ""
 Write-Ok "集群配置全部完成！"
-Write-Host "  - Master Proxy : 当前目录 ($baseDir) | 游戏端口=$proxyGamePort | $proxyCoreNote"
+Write-Host "  - Master Proxy : 当前目录 ($baseDir) | 游戏端口=$proxyGamePort | online-mode=$proxyOnlineMode | white-list=$proxyWhitelist | $proxyCoreNote"
 foreach ($n in $workerNotes) { Write-Host $n }
 Write-Host ""
-Write-Info "接下来只需双击运行 [start-all.bat] 即可按正确顺序启动全集群（并自动应用 CPU 核心绑定）。"
+Write-Info "运维提示："
+Write-Host "  - 白名单与黑名单封禁（/whitelist、/ban、/ban-ip）请在 Proxy 窗口操作。"
+Write-Host "  - 游戏内 OP 权限（/op）需在各个 Worker 窗口同步或统一维护 ops.json。"
+Write-Info "接下来只需双击运行 [start-all.bat] 即可按正确顺序启动全集群。"

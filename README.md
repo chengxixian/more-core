@@ -49,23 +49,45 @@
 - **Windows**：[`scripts/setup-cluster.bat`](scripts/setup-cluster.bat)（单文件，双击即可运行）
 - **Linux / macOS**：[`scripts/setup-cluster.sh`](scripts/setup-cluster.sh)（使用 `taskset -c` 绑定核心）
 
+#### 放置位置与目录结构说明（以 `MoreCoreServer/` 文件夹为例）
+
+假设你已经安装好了一个完整的 NeoForge 服务端，文件夹名字叫 **`MoreCoreServer/`**（即包含 `run.bat` / `run.sh`、`libraries/`、`mods/`、`server.properties` 的那个**服务端主文件夹**）。请把脚本**直接放进 `MoreCoreServer/` 文件夹内**（与 `run.bat`、`mods/` 同级，**不要**放进 `mods/` 或 `config/` 里面）：
+
+```text
+MoreCoreServer/                      <-- 你的原 NeoForge 服务端主文件夹（运行后自动成为 Master Proxy）
+├── setup-cluster.bat                <-- 【把脚本放在这里！】（Linux 放 setup-cluster.sh）
+├── run.bat                          <-- NeoForge 原生启动脚本
+├── server.properties                <-- Proxy 对外配置（游戏端口、white-list、online-mode）
+├── whitelist.json / banned-*.json   <-- Proxy 统一维护的白名单与黑名单文件
+├── mods/
+│   └── dsl-mc26.3-1.0.0.jar         <-- 放入对应 MC 版本的 More Core 模组（及其他服务端 Mod）
+├── libraries/
+├── config/
+│   └── dsl-server.toml              <-- 脚本自动生成的 Proxy 配置（is_proxy = true）
+├── start-proxy.bat                  <-- 脚本生成的 Proxy 绑核启动脚本
+├── start-all.bat                    <-- 脚本生成的一键全集群启动脚本（双击启动）
+└── workers/                         <-- 脚本自动创建的 Worker 总文件夹
+    ├── worker-1/                    <-- 自动复制原服务端所有文件、libraries/、mods/ 与配置
+    │   ├── config/dsl-server.toml   <-- 自动写入 worker_id = 1, this_port = 25566
+    │   ├── server.properties        <-- 自动设为 online-mode=false, white-list=false
+    │   └── start-worker-1.bat       <-- 自动生成的 Worker 1 绑核启动脚本
+    └── worker-2/                    <-- 其余 Worker 依次类推（worker-2 .. worker-N）
+```
+
 #### 使用步骤（以 Windows 为例）
 
-1. 准备一个已经安装好 NeoForge 服务端并在 `mods/` 放入对应版本 `dsl-mc<version>-1.0.0.jar`（以及其他你需要的模组）的**基准服务端文件夹**。
-2. 将 [`setup-cluster.bat`](scripts/setup-cluster.bat) 复制进该服务端根目录，**直接双击运行**。
-3. 按提示输入参数（直接回车可使用默认值）：
-   - **Worker 数量**（如 `2`、`4` 等）与同心方环 `region_size`（默认 `5`）。
+1. 将对应版本的 `dsl-mc<version>-1.0.0.jar` 放入 `MoreCoreServer/mods/`，并将 [`setup-cluster.bat`](scripts/setup-cluster.bat) 放入 **`MoreCoreServer/`** 文件夹中，**直接双击运行**。
+2. 按命令行提示配置参数（直接回车可使用默认推荐值）：
+   - **Worker 数量**（如 `2`、`4` 等）。
+   - **调整每个 Worker（核心节点）负责的区块范围（`region_size`）**：命令行会列出常用 `region_size` 建议值（`2`=4区块/64格 调试用、`4`=16区块/256格 小中型服、`5`=32区块/512格 **推荐默认**、`6`=64区块/1024格 大地图）并**实时预览每个 Worker 负责的精确区块与方块坐标范围**，确认满意后再继续。
    - **Proxy 对外端口**（默认 `25565`）、**Worker 内部隧道起始端口**（默认 `25566` 起递增）及内部占位端口。
-   - 若当前目录已有 `world/`，可选择是否复制存档到各个 Worker（或按相同种子各自生成）。
+   - **基础访问控制开关**：交互式询问 Proxy 是否开启 **`online-mode`（正版验证）**、**`white-list`（白名单，含 MC 26.3 默认开启提示）** 及 **`enforce-whitelist`**（所有 Worker 会自动设为 `false` 以避免内部隧道被拦截）。
+   - 若 `MoreCoreServer/` 下已有 `world/`，可选择是否复制存档到各个 Worker（或按相同种子各自生成）。
    - **进程绑定 CPU 核心（CPU Affinity）**：
-     - `[1]` **自动平均分配**：自动读取本机逻辑核心数，为 Proxy 与每个 Worker 分配互不重叠的独占核心，并计算对应的 Windows `/affinity 0x...` 掩码（Linux 为 `taskset -c`）。
+     - `[1]` **自动平均分配**：自动读取本机逻辑核心数，为 Proxy 与每个 Worker 分配互不重叠的独占核心，并计算 Windows `/affinity 0x...` 掩码（Linux 为 `taskset -c`）。
      - `[2]` **手动指定核心**：可为 Proxy 与每个 Worker 分别指定核心编号（支持 `0,1` 或 `2-7` 区间格式）。
      - `[3]` **不绑定核心**：交由操作系统默认调度。
-4. 脚本会自动完成以下工作：
-   - 将**当前目录**配置为 Master Proxy（保留原有 `world/`、白名单/黑名单、生成 `config/dsl-server.toml` 与带绑核参数的 `start-proxy.bat`）。
-   - 在 `workers/worker-1`、`workers/worker-2` … 中**自动复制原服务端的所有文件、依赖库、配置文件及 `mods/` 模组**（自动排除 `logs/`、`workers/` 等无关目录）。
-   - 为每个 Worker 自动写入独立的 `worker_id`、`this_port`、`server.properties`（固定 `online-mode=false`、`white-list=false` 避免内部隧道被拦截）以及带 CPU 核心绑定的 `start-worker-<id>.bat`。
-   - 在根目录生成 **`start-all.bat`**，双击即可按“先启动全部 Worker → 等待就绪 → 再启动 Proxy”的正确顺序一键启动整套集群。
+3. 运行结束后，直接双击 `MoreCoreServer/start-all.bat` 即可按“先启动全部 `workers/worker-*` → 等待就绪 → 再启动 Proxy”的顺序一键启动整套集群。
 
 ---
 
