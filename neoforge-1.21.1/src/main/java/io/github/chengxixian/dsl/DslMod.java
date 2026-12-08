@@ -12,7 +12,7 @@ public class DslMod {
 
     public DslMod() {
         DslConfig cfg = DslConfig.loadOrCreateDefault();
-        LOGGER.info("Distributed Minecraft (DSL) 1.21.1 loaded: role={}, workerId={}, workers={}, regionSize={}",
+        LOGGER.info("More Core (MC) 1.21.1 loaded: role={}, workerId={}, workers={}, regionSize={}",
                 cfg.isProxy() ? "PROXY" : "WORKER",
                 cfg.workerId(),
                 cfg.workerSize(),

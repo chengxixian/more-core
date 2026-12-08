@@ -1,4 +1,4 @@
-# Distributed Minecraft (DSL) — NeoForge Multi-Worker Sharding Mod
+# More Core (MC) — More Core mc neoforge mod
 
 [English](#english) | [中文](#中文)
 
@@ -6,7 +6,7 @@
 
 ## 中文
 
-本项目基于 Manuel Barrachina Dasí 的学位论文《*Mejora en el rendimiento de aplicaciones mediante la distribución de la carga. Aplicación al juego "Minecraft"*》实现分布式 Minecraft 服务端（DSL），将论文中的 **Master Proxy + Router + Concentric Square-Ring Sharded Workers（主代理 + 路由器 + 同心方环分片节点）** 架构移植并实现于 **Minecraft NeoForge（同时支持 `1.21.1` 与 `26.3`）**。
+**More Core**（简称为 **MC**——没错，一个专门用来给 MC 分布式扩核的模组，简称居然也叫 **MC**，主打一个物理与字母双重意义上的“多核套娃”！）是一款 **More Core mc neoforge mod**。本项目基于 Manuel Barrachina Dasí 的学位论文《*Mejora en el rendimiento de aplicaciones mediante la distribución de la carga. Aplicación al juego "Minecraft"*》实现分布式 Minecraft 服务端，将论文中的 **Master Proxy + Router + Concentric Square-Ring Sharded Workers（主代理 + 路由器 + 同心方环分片节点）** 架构移植并实现于 **Minecraft NeoForge（同时支持 `1.21.1` 与 `26.3`）**。
 
 ### 核心架构与实现特性
 
@@ -105,7 +105,7 @@ DSL_HOST=127.0.0.1 DSL_PORT=25565 DSL_BOTS=10 DSL_DURATION_SEC=120 DSL_MC_VERSIO
 
 ## English
 
-Distributed Minecraft Server Load-balancing (**DSL**) is a Minecraft NeoForge mod implementing the master-proxy and concentric square-ring worker-sharding architecture proposed in Manuel Barrachina Dasí's thesis (*"Mejora en el rendimiento de aplicaciones mediante la distribución de la carga. Aplicación al juego 'Minecraft'"*), supporting both **Minecraft `1.21.1`** and **Minecraft `26.3`**.
+**More Core** (abbreviated **MC** — yes, a Minecraft mod whose initials are also **MC**, because why settle for one MC when you can run More Core for more MC?) is a **More Core mc neoforge mod** implementing the master-proxy and concentric square-ring worker-sharding architecture proposed in Manuel Barrachina Dasí's thesis (*"Mejora en el rendimiento de aplicaciones mediante la distribución de la carga. Aplicación al juego 'Minecraft'"*), supporting both **Minecraft `1.21.1`** and **Minecraft `26.3`**.
 
 ### Key Features
 
