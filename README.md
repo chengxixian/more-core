@@ -17,15 +17,16 @@
 ### 目录
 
 1. [下载与版本要求](#下载与版本要求)
-2. [架构与核心特性](#架构与核心特性)
-3. [快速部署指南（1 Proxy + 2 Workers）](#快速部署指南1-proxy--2-workers)
-4. [配置文件详解（`config/dsl-server.toml`）](#配置文件详解configdsl-servertoml)
-5. [基础运维：白名单、黑名单、OP 权限与正版验证](#基础运维白名单黑名单op-权限与正版验证)
-6. [使用 Arbiter 自动服务发现](#使用-arbiter-自动服务发现)
-7. [性能遥测与压测脚本（`benchmarks/`）](#性能遥测与压测脚本benchmarks)
-8. [常见问题排查（FAQ）](#常见问题排查faq)
-9. [从源码构建与测试](#从源码构建与测试)
-10. [许可证](#许可证)
+2. [一键集群配置脚本（推荐）](#一键集群配置脚本推荐)
+3. [架构与核心特性](#架构与核心特性)
+4. [手动部署指南（1 Proxy + 2 Workers）](#快速部署指南1-proxy--2-workers)
+5. [配置文件详解（`config/dsl-server.toml`）](#配置文件详解configdsl-servertoml)
+6. [基础运维：白名单、黑名单、OP 权限与正版验证](#基础运维白名单黑名单op-权限与正版验证)
+7. [使用 Arbiter 自动服务发现](#使用-arbiter-自动服务发现)
+8. [性能遥测与压测脚本（`benchmarks/`）](#性能遥测与压测脚本benchmarks)
+9. [常见问题排查（FAQ）](#常见问题排查faq)
+10. [从源码构建与测试](#从源码构建与测试)
+11. [许可证](#许可证)
 
 ---
 
@@ -38,6 +39,33 @@
 | `:core` | 跨版本共享 | — | Java 21 | 分区算法、配置、时间同步、路由状态、Arbiter 客户端、CSV 遥测及单元测试 |
 | `:neoforge-1.21.1` | `1.21.1` (Protocol 767) | `21.1.180` | Java 21 | `dsl-mc1.21.1-1.0.0.jar` |
 | `:neoforge-26.3` | `26.3` (Protocol 777) | `26.3.0.119` | Java 25 | `dsl-mc26.3-1.0.0.jar` |
+
+---
+
+### 一键集群配置脚本（推荐）
+
+仓库在 [`scripts/`](scripts/) 下提供了单文件自包含的一键配置脚本，无需手动复制文件和计算端口/核心掩码：
+
+- **Windows**：[`scripts/setup-cluster.bat`](scripts/setup-cluster.bat)（单文件，双击即可运行）
+- **Linux / macOS**：[`scripts/setup-cluster.sh`](scripts/setup-cluster.sh)（使用 `taskset -c` 绑定核心）
+
+#### 使用步骤（以 Windows 为例）
+
+1. 准备一个已经安装好 NeoForge 服务端并在 `mods/` 放入对应版本 `dsl-mc<version>-1.0.0.jar`（以及其他你需要的模组）的**基准服务端文件夹**。
+2. 将 [`setup-cluster.bat`](scripts/setup-cluster.bat) 复制进该服务端根目录，**直接双击运行**。
+3. 按提示输入参数（直接回车可使用默认值）：
+   - **Worker 数量**（如 `2`、`4` 等）与同心方环 `region_size`（默认 `5`）。
+   - **Proxy 对外端口**（默认 `25565`）、**Worker 内部隧道起始端口**（默认 `25566` 起递增）及内部占位端口。
+   - 若当前目录已有 `world/`，可选择是否复制存档到各个 Worker（或按相同种子各自生成）。
+   - **进程绑定 CPU 核心（CPU Affinity）**：
+     - `[1]` **自动平均分配**：自动读取本机逻辑核心数，为 Proxy 与每个 Worker 分配互不重叠的独占核心，并计算对应的 Windows `/affinity 0x...` 掩码（Linux 为 `taskset -c`）。
+     - `[2]` **手动指定核心**：可为 Proxy 与每个 Worker 分别指定核心编号（支持 `0,1` 或 `2-7` 区间格式）。
+     - `[3]` **不绑定核心**：交由操作系统默认调度。
+4. 脚本会自动完成以下工作：
+   - 将**当前目录**配置为 Master Proxy（保留原有 `world/`、白名单/黑名单、生成 `config/dsl-server.toml` 与带绑核参数的 `start-proxy.bat`）。
+   - 在 `workers/worker-1`、`workers/worker-2` … 中**自动复制原服务端的所有文件、依赖库、配置文件及 `mods/` 模组**（自动排除 `logs/`、`workers/` 等无关目录）。
+   - 为每个 Worker 自动写入独立的 `worker_id`、`this_port`、`server.properties`（固定 `online-mode=false`、`white-list=false` 避免内部隧道被拦截）以及带 CPU 核心绑定的 `start-worker-<id>.bat`。
+   - 在根目录生成 **`start-all.bat`**，双击即可按“先启动全部 Worker → 等待就绪 → 再启动 Proxy”的正确顺序一键启动整套集群。
 
 ---
 
@@ -233,6 +261,8 @@ Pre-built JARs are available on [GitHub Releases](https://github.com/chengxixian
 | `:neoforge-26.3` | `26.3` (Protocol 777) | `26.3.0.119` | Java 25 | `dsl-mc26.3-1.0.0.jar` |
 
 ### Quick Administration Notes (Whitelist, Bans, Auth, OPs)
+
+- **One-Click Cluster Setup**: Copy [`scripts/setup-cluster.bat`](scripts/setup-cluster.bat) (Windows, double-click) or [`scripts/setup-cluster.sh`](scripts/setup-cluster.sh) (Linux, uses `taskset -c`) directly into an existing NeoForge server folder that already has `dsl-mc*.jar` in `mods/`. Run it to automatically configure the current folder as the Master Proxy, clone all server files and mods into `workers/worker-1..N`, generate `dsl-server.toml` / `server.properties`, optionally pin CPU cores (`/affinity` / `taskset`), and produce `start-all.bat` / `start-all.sh`.
 
 - **Whitelist (`white-list`)**: Managed on the **Proxy** (`proxy/server.properties` -> `white-list=true|false`, or `/whitelist on|off|add|remove|reload` in the Proxy console). Keep `white-list=false` on all Workers.
   > **Important for Minecraft `26.3`**: Vanilla dedicated servers in MC `26.3` default to `white-list=true`. Explicitly set `white-list=false` in `server.properties` (or whitelist your players on the Proxy) when testing or running open servers.
