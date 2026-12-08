@@ -97,6 +97,10 @@ DSL_HOST=127.0.0.1 DSL_PORT=25565 DSL_BOTS=10 DSL_DURATION_SEC=120 DSL_MC_VERSIO
 - **MC 1.21.1 三节点实机 E2E（1 Proxy + 2 Workers）**：已通过 Worker 1 登录、Worker 2 跨边界 FakePlayer 区块流式加载、Worker 1 → Worker 2 无断线迁移、全局聊天广播、断线重连直连 Worker 2 持久化以及双 Worker CSV 性能指标采集。
 - **MC 26.3 三节点实机 E2E（1 Proxy + 2 Workers）**：同样全部通过上述 5 项端到端断言（含 MC 26.3 `PrepareSpawnTaskMixin`、`ServerboundAcceptTeleportationPacket` 6 字段、客户端 Tick 结束信号 `ServerboundClientTickEndPacket` 与 `ServerClockManager` 时间同步）及双 Worker CSV 指标验证。
 
+### 许可证
+
+本项目采用 GNU General Public License v3.0 (GPL-3.0) 许可证，详见 [LICENSE](LICENSE)。
+
 ---
 
 ## English
@@ -130,4 +134,4 @@ Distributed Minecraft Server Load-balancing (**DSL**) is a Minecraft NeoForge mo
 
 ### License
 
-MIT — see [LICENSE](LICENSE).
+GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](LICENSE).

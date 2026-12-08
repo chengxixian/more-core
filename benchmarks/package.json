@@ -2,6 +2,7 @@
   "name": "dsl-load-benchmark",
   "version": "1.0.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "description": "Random-walk and truncated-normal spatial load generator reproducing Barrachina thesis Chapter 5 benchmarks against a Distributed Minecraft (DSL) Proxy.",
   "scripts": {
