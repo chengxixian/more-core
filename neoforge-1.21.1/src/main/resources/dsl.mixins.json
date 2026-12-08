@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.chengxixian.dsl.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "EntityAccessor",
+    "ConnectionAccessor",
+    "MinecraftServerAccessor",
+    "ServerConnectionListenerAccessor",
+    "PlayerListAccessor",
+    "ChunkMapAccessor",
+    "PlayerChunkSenderAccessor",
+    "ServerGamePacketListenerAccessor",
+    "MainMixin",
+    "MinecraftServerMixin",
+    "ConnectionMixin",
+    "ServerChunkCacheMixin",
+    "TickingTrackerMixin",
+    "ChunkTrackingViewMixin",
+    "PlayerChunkSenderMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

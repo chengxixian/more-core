@@ -1,0 +1,20 @@
+subprojects {
+    group = project.property('mod_group_id')
+    version = project.property('mod_version')
+
+    repositories {
+        mavenCentral()
+        maven {
+            name = 'NeoForged'
+            url = 'https://maven.neoforged.net/releases'
+        }
+        maven {
+            name = 'CreeperHostMirror'
+            url = 'https://maven.creeperhost.net/'
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+}

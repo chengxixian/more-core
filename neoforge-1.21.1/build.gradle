@@ -1,0 +1,62 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+base {
+    archivesName = "${mod_id}-mc${mc121_version}"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+neoForge {
+    version = project.neo121_version
+
+    parchment {
+        mappingsVersion = project.parchment121_version
+        minecraftVersion = project.mc121_version
+    }
+
+    runs {
+        server {
+            server()
+            programArgument('--nogui')
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+sourceSets.main.java.srcDir project(':core').file('src/main/java')
+
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var replaceProperties = [
+            minecraft_version       : mc121_version,
+            minecraft_version_range : mc121_version_range,
+            neo_version             : neo121_version,
+            neo_version_range       : neo121_version_range,
+            loader_version_range    : loader121_version_range,
+            mod_id                  : mod_id,
+            mod_name                : mod_name,
+            mod_version             : mod_version,
+            mod_authors             : mod_authors,
+            mod_description         : mod_description,
+            mod_license             : mod_license,
+            mod_display_url         : mod_display_url
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata

@@ -1,0 +1,13 @@
+{
+  "name": "dsl-load-benchmark",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Random-walk and truncated-normal spatial load generator reproducing Barrachina thesis Chapter 5 benchmarks against a Distributed Minecraft (DSL) Proxy.",
+  "scripts": {
+    "bench": "node load-test.mjs"
+  },
+  "dependencies": {
+    "mineflayer": "^4.23.0"
+  }
+}
